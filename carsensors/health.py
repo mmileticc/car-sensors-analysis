@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .i18n import T
 from .session import Session
 
 
@@ -62,21 +63,27 @@ def health_flags(session: Session, accel: dict, gyro: dict, gps: dict, device: d
     flags: list[str] = []
     summary = session.meta.get("summary", {})
     if summary.get("write_error"):
-        flags.append(f"Greška pri upisu na telefonu: {summary['write_error']}")
-    for name, s in (("akcelerometar", accel), ("žiroskop", gyro)):
+        flags.append(T(f"Greška pri upisu na telefonu: {summary['write_error']}", f"Write error on the phone: {summary['write_error']}"))
+    for name, s in ((T("akcelerometar", "accelerometer"), accel), (T("žiroskop", "gyroscope"), gyro)):
         if s["gaps"]:
-            flags.append(f"{name}: {s['gaps']} rupa u uzorcima (3+ uzorka zaredom nedostaje)")
+            flags.append(T(f"{name}: {s['gaps']} rupa u uzorcima (3+ uzorka zaredom nedostaje)",
+                           f"{name}: {s['gaps']} gaps in the samples (3+ samples in a row missing)"))
         if s["not_increasing"]:
-            flags.append(f"{name}: {s['not_increasing']} uzoraka sa vremenom koje ne raste")
+            flags.append(T(f"{name}: {s['not_increasing']} uzoraka sa vremenom koje ne raste",
+                           f"{name}: {s['not_increasing']} samples whose time does not increase"))
     if accel["rate_hz"] and abs(accel["rate_hz"] - gyro["rate_hz"]) > 0.05 * accel["rate_hz"]:
-        flags.append("akcelerometar i žiroskop imaju različitu frekvenciju")
+        flags.append(T("akcelerometar i žiroskop imaju različitu frekvenciju",
+                       "accelerometer and gyroscope run at different rates"))
     if gps["gaps_over_2s"]:
-        flags.append(f"GPS: {gps['gaps_over_2s']} pauza duže od 2 s")
+        flags.append(T(f"GPS: {gps['gaps_over_2s']} pauza duže od 2 s", f"GPS: {gps['gaps_over_2s']} pause(s) longer than 2 s"))
     if gps["acc_m_median"] > 15:
-        flags.append(f"GPS tačnost položaja je loša (medijana {gps['acc_m_median']:.0f} m)")
+        flags.append(T(f"GPS tačnost položaja je loša (medijana {gps['acc_m_median']:.0f} m)",
+                       f"GPS position accuracy is poor (median {gps['acc_m_median']:.0f} m)"))
     if device and device.get("thermal_max", 0) >= 3:
-        flags.append(
+        flags.append(T(
             f"telefon se zagrejao (thermal_status do {device['thermal_max']}, "
-            f"{device['thermal_seconds_ge_3']:.0f} s na nivou 3 ili više)"
-        )
+            f"{device['thermal_seconds_ge_3']:.0f} s na nivou 3 ili više)",
+            f"the phone overheated (thermal_status up to {device['thermal_max']}, "
+            f"{device['thermal_seconds_ge_3']:.0f} s at level 3 or more)",
+        ))
     return flags

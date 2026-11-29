@@ -10,6 +10,17 @@ This is part of a larger proof of concept, *Acoustic Car Mechanic*: suggesting m
 phone senses in a car. The analysis here is the preparation step (data checks, features, labels) on which
 machine learning would be built later. It is not machine learning itself.
 
+## Example
+
+One highway drive (about 3.5 minutes, up to 104 km/h, phone fixed in the cabin), analyzed:
+[English report](examples/en/report.md) · [Serbian report](examples/sr/report.md)
+
+![Vibration spectrogram of the example drive](examples/en/spectrogram.png)
+
+The bright horizontal lines in the spectrogram are engine harmonics; they rise and fall with speed.
+The report also contains health checks of the recording, turn detection, vibration statistics by speed
+and the sensor cross-checks.
+
 ## Running it locally
 
 ```
@@ -19,6 +30,7 @@ pip install -r requirements.txt
 python analyze_session.py <session folder>
 python analyze_session.py <session> --out some\folder     # different output folder
 python analyze_session.py <session> --no-plots            # report.md only
+python analyze_session.py <session> --lang en             # English report (default: Serbian)
 ```
 
 The result is in `output/<session name>/report.md` (a Markdown preview shows the plots too).
@@ -54,7 +66,8 @@ car-sensors-analysis/
 ├── carsensors/               # library (each file does one thing)
 ├── server/                   # small web service (FastAPI): session zip -> HTML report
 ├── tests/                    # pytest, synthetic drive in conftest.py
-├── output/                   # results (git-ignored); one example is kept
+├── examples/                 # one analyzed drive, in English (en/) and Serbian (sr/)
+├── output/                   # results of your own runs (git-ignored)
 ├── Dockerfile                # for hosting (SnapDeploy and similar)
 ├── requirements.txt          # analysis (+ pytest, httpx for tests)
 ├── requirements-server.txt   # analysis + web service
