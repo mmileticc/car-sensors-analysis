@@ -1,96 +1,107 @@
-# CarSensorsAnalysisProgram
+# car-sensors-analysis
 
-Analiza sesija koje snima Android aplikacija **CarSensorsTestApp** (folder pored ovog projekta).
-Ulaz je folder jedne sesije (`session.json`, `accel.csv`, `gyro.csv`, `gps.csv`, `derived_10hz.csv`,
-`device.csv`, `events.csv`), a izlaz je `report.md` sa brojevima i tabelama i nekoliko PNG grafika.
+Offline analysis of the sessions recorded by the Android app
+[car-sensors-android](https://github.com/mmileticc/car-sensors-android). The input is the folder of one
+session (`session.json`, `accel.csv`, `gyro.csv`, `gps.csv`, `derived_10hz.csv`, `device.csv`, `events.csv`);
+the output is a `report.md` with numbers and tables plus a few PNG plots. The same program also runs as a
+small web service, so a recording can be analyzed right after a drive.
 
-## Pokretanje u PyCharm-u
+This is part of a larger proof of concept, *Acoustic Car Mechanic*: suggesting mechanical faults from what a
+phone senses in a car. The analysis here is the preparation step (data checks, features, labels) on which
+machine learning would be built later. It is not machine learning itself.
 
-1. `File → Open…` i izaberi folder `CarSensorsAnalysisProgram`.
-2. Interpreter: `Settings → Project → Python Interpreter → Add Interpreter → Virtualenv (New)`.
-3. PyCharm sam nudi da instalira pakete iz `requirements.txt` (ili: `pip install -r requirements.txt`).
-4. Desni klik na `analyze_session.py → Modify Run Configuration…` i u polje **Parameters** upiši putanju
-   do sesije, na primer `"C:\Users\Miletic\Desktop\Acoustic Car\CarSensorsDataRecorded\2026-11-03_08-43-35"`.
-5. Run. Rezultat je u `output/<ime sesije>/report.md` (otvori ga u PyCharm-u, pregled Markdown-a prikazuje i grafike).
-
-Iz terminala je isto:
+## Running it locally
 
 ```
-python analyze_session.py "C:\Users\Miletic\Desktop\Acoustic Car\CarSensorsDataRecorded\2026-11-03_08-43-35"
-python analyze_session.py <sesija> --out neki\folder     # drugi izlazni folder
-python analyze_session.py <sesija> --no-plots            # samo report.md
+python -m venv .venv
+.venv\Scripts\activate                # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python analyze_session.py <session folder>
+python analyze_session.py <session> --out some\folder     # different output folder
+python analyze_session.py <session> --no-plots            # report.md only
 ```
 
-Testovi: `pytest` (ili desni klik na folder `tests → Run pytest`). Testovi prave sintetičku vožnju sa poznatom
-istinom (poznat nagib telefona, poznat ton motora, jedno skretanje, jedan udar) i proveravaju da analiza to vrati.
+The result is in `output/<session name>/report.md` (a Markdown preview shows the plots too).
 
-## Šta analiza radi (redom)
+In PyCharm: open the folder, add a virtualenv interpreter, install `requirements.txt`, and put the session
+path into the **Parameters** field of the run configuration for `analyze_session.py`.
 
-| Korak | Modul | Šta računa |
+Tests: `pytest`. They build a synthetic drive with a known truth (known phone tilt, known engine tone, one
+turn, one bump) and check that the analysis recovers it.
+
+## What the analysis does (in order)
+
+| Step | Module | What it computes |
 |---|---|---|
-| Učitavanje | `session.py` | CSV fajlovi u pandas tabele; svaka ima `t_s` = sekunde od početka sesije (nula tajmera na telefonu i u videu) |
-| Zdravlje | `health.py` | stvarna frekvencija i rupe u uzorcima, GPS tačnost i kašnjenje, temperatura i `thermal_status` |
-| Ose vozila | `vehicle_frame.py` | "gore" iz sporog proseka akcelerometra; "napred" iz poređenja sa GPS ubrzanjem; levo = gore × napred |
-| Skretanja | `turns.py` | detekcija skretanja iz žiroskopa, poređenje sa telefonom, provera smera naspram GPS-a i bočnog ubrzanja naspram brzina × žiroskop |
-| Motor | `engine_spectrum.py` | spektrogram, najjača linija kroz vreme, linije u praznom hodu (sa obe procene obrtaja) |
-| Vibracije | `road_vibration.py` | opseg motora (> 10 Hz) i puta (1 do 10 Hz, vertikalno), statistika po brzini, kandidati za udare |
-| Markeri | `markers.py` | tvoji pritisci (rupa, ležeći, ostalo) i oblast povišenih vibracija iza njih |
-| Grafici | `plots.py` | `pregled`, `vibracije`, `spektrogram`, `provere`, `zdravlje` |
-| Izveštaj | `report.py` | `report.md` |
+| Loading | `session.py` | CSV files into pandas tables; each has `t_s` = seconds from the start of the session (zero of the timer on the phone and in the video) |
+| Health | `health.py` | real sample rate and gaps, GPS accuracy and delay, temperature and `thermal_status` |
+| Vehicle axes | `vehicle_frame.py` | "up" from a slow average of the accelerometer; "forward" from comparison with GPS acceleration; left = up x forward |
+| Turns | `turns.py` | turn detection from the gyroscope, comparison with the phone, direction check against GPS and lateral acceleration against speed x yaw rate |
+| Engine | `engine_spectrum.py` | spectrogram, strongest line over time, idle lines (with both rpm estimates) |
+| Vibration | `road_vibration.py` | engine band (> 10 Hz) and road band (1 to 10 Hz, vertical), statistics by speed, bump candidates |
+| Markers | `markers.py` | the driver's button presses (pothole, speed bump, other) and the region of raised vibration before them |
+| Plots | `plots.py` | `overview`, `vibration`, `spectrogram`, `checks`, `health` |
+| Report | `report.py` | `report.md` |
 
-`pipeline.py` spaja sve korake, `cli.py` je komandna linija, a `config.py` sadrži pragove koji moraju da budu
-isti kao u aplikaciji (da bi poređenje sa onim što je telefon izračunao uživo bilo pošteno).
+`pipeline.py` ties the steps together, `cli.py` is the command line, and `config.py` holds the thresholds,
+which must match the ones in the app so that the comparison with what the phone computed live is fair.
 
-## Struktura
+## Structure
 
 ```
-CarSensorsAnalysisProgram/
-├── analyze_session.py        # ulaz: python analyze_session.py <folder sesije>
-├── carsensors/               # biblioteka (svaki fajl radi jednu stvar)
-├── server/                   # mali web servis (FastAPI): zip sesije -> HTML izveštaj
-├── tests/                    # pytest, sintetička vožnja u conftest.py
-├── output/                   # rezultati (u .gitignore); tu je i jedan primer
-├── Dockerfile                # za hosting (SnapDeploy i slično)
-├── requirements.txt          # analiza (+ pytest, httpx za testove)
-├── requirements-server.txt   # analiza + web servis
+car-sensors-analysis/
+├── analyze_session.py        # entry point: python analyze_session.py <session folder>
+├── carsensors/               # library (each file does one thing)
+├── server/                   # small web service (FastAPI): session zip -> HTML report
+├── tests/                    # pytest, synthetic drive in conftest.py
+├── output/                   # results (git-ignored); one example is kept
+├── Dockerfile                # for hosting (SnapDeploy and similar)
+├── requirements.txt          # analysis (+ pytest, httpx for tests)
+├── requirements-server.txt   # analysis + web service
 └── pytest.ini
 ```
 
-## Web servis (brza analiza posle vožnje)
+## Web service (quick analysis after a drive)
 
-Isti program iza jednog HTTP poziva: pošalješ zip foldera sesije, dobiješ HTML izveštaj sa slikama.
+The same program behind one HTTP call: send the zip of a session folder, get back an HTML report with plots.
 
 ```
 pip install -r requirements-server.txt
-set API_TOKEN=nesto-dugacko          # Windows; na Linuxu: export API_TOKEN=...
-uvicorn server.app:app --port 8000   # samo JEDAN proces (nema --workers 2)
+set API_TOKEN=something-long          # Windows; on Linux: export API_TOKEN=...
+uvicorn server.app:app --port 8000    # exactly ONE process (no --workers 2)
 ```
 
-- `GET /` stranica za slanje zipa (token se upisuje u polje), `GET /health` za ping, `POST /analyze` za programe:
-  `curl -H "X-Token: ..." -F file=@sesija.zip http://localhost:8000/analyze -o izvestaj.html`
-- **`API_TOKEN` je obavezan.** Bez njega `/analyze` vraća 503 (`ALLOW_NO_TOKEN=1` samo za lokalno testiranje).
-- Svaka analiza ide u poseban proces (memorija se vrati sistemu, ima vremensko ograničenje), a istovremeno radi
-  samo jedna; druga dobija 503.
-- Ograničenja (promenljive okruženja): `MAX_UPLOAD_MB` (100), `MAX_UNPACKED_MB` (45, oko 20 min vožnje),
-  `ANALYSIS_TIMEOUT_S` (100). Izmereno: vrh memorije je oko 165 MB + 4,5 x veličina raspakovane sesije,
-  pa 45 MB stane u 512 MB. Duže vožnje analiziraj lokalno.
-- Zip može da sadrži folder sesije ili samo njen sadržaj (mora da ima `session.json`).
-- Podaci se ne čuvaju: sve se briše čim se izveštaj vrati. Izveštaj ima GPS izvedene podatke, pa je `Cache-Control: no-store`.
-- Docker: `docker build -t carsensors .` pa `docker run -p 8000:8000 -e API_TOKEN=... carsensors`.
+- `GET /` is a page for uploading a zip (the token goes into a field), `GET /health` is for pings,
+  `POST /analyze` is for programs:
+  `curl -H "X-Token: ..." -F file=@session.zip http://localhost:8000/analyze -o report.html`
+- **`API_TOKEN` is required.** Without it `/analyze` answers 503 (`ALLOW_NO_TOKEN=1` is for local testing only).
+- Each analysis runs in its own process (memory is returned to the system, there is a time limit), and only
+  one runs at a time; a second request gets 503.
+- Limits (environment variables): `MAX_UPLOAD_MB` (100), `MAX_UNPACKED_MB` (45, about 20 minutes of driving),
+  `ANALYSIS_TIMEOUT_S` (100). Measured: peak memory is about 165 MB + 4.5 x the unpacked session size, so
+  45 MB fits in 512 MB. Analyze longer drives locally.
+- The zip may contain the session folder or only its contents (it must contain `session.json`).
+- Nothing is kept: everything is deleted as soon as the report is returned. The report contains data derived
+  from GPS, so responses carry `Cache-Control: no-store`.
+- Docker: `docker build -t carsensors .` then `docker run -p 8000:8000 -e API_TOKEN=... carsensors`.
 
-## Kako čitati rezultat
+## Reading the result
 
-- **Sažetak** na vrhu izveštaja kaže da li je snimak ispravan i da li se senzori slažu (korelacija ubrzanja
-  oko 0,8 ili više, smera oko 0,95 ili više, nagib bočnog ubrzanja blizu 1).
-- **Motor:** bez OBD2 adaptera se ne zna da li je najjača linija 1. ili 2. red, pa su date obe procene obrtaja.
-  Za 4-taktni motor sa 4 cilindra obično je jači 2. red (`obrtaji = 30 × f`).
-- **Kandidati za udare** su trenuci u videu koje vredi pogledati; kolona `marker_pritisnut` kaže da li si tad
-  pritisnuo dugme.
-- Stare sesije (format v1) nemaju zasebne opsege motora i puta ni markere, pa tih poređenja nema.
-  Ugao prema osi koju je telefon tada izračunao uživo nije merodavan (koristio je neupotrebljiv TYPE_GRAVITY).
+- The **summary** at the top of the report says whether the recording is sound and whether the sensors agree
+  (acceleration correlation about 0.8 or more, direction about 0.95 or more, lateral-acceleration slope near 1).
+- **Engine:** without an OBD2 adapter it is not known whether the strongest line is the 1st or 2nd order, so
+  both rpm estimates are given. For a 4-stroke 4-cylinder engine the 2nd order is usually stronger
+  (`rpm = 30 x f`).
+- **Bump candidates** are moments in the video worth looking at; the `marker_pressed` column says whether the
+  driver pressed the button then.
+- Old sessions (format v1) have no separate engine and road bands and no markers, so those comparisons are
+  missing. The angle to the axis the phone computed live back then is not reliable (it used the unusable
+  TYPE_GRAVITY).
 
-## Ograničenja
+## Limitations
 
-- Detekcija skretanja i raspon markera prate pravila iz aplikacije, pa dele njene slabosti (npr. S-krivine se poništavaju).
-- Dugačka vožnja traži memoriju: 3 sata je oko 4,5 miliona uzoraka po senzoru (računaj nekoliko GB RAM-a i nekoliko minuta).
-- Ovo nije mašinsko učenje; ovo je priprema (provera podataka, osobine, oznake) na kojoj se ML tek gradi.
+- Turn detection and the marker span follow the rules from the app, so they share its weaknesses (for example,
+  S-curves cancel out).
+- A long drive needs memory: 3 hours is about 4.5 million samples per sensor (count on several GB of RAM and a
+  few minutes).
+- This is not machine learning; it is the preparation (data checks, features, labels) on which ML is built.
