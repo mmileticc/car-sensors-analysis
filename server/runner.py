@@ -43,11 +43,21 @@ def safe_extract(zip_path: Path, target: Path) -> None:
                 f"The session is {total / 2**20:.0f} MB unpacked, over the {limit / 2**20:.0f} MB the server "
                 "can analyze (roughly 20 minutes of driving). Use the analysis program on the laptop for this one.")
         root = target.resolve()
-        for info in infos:
-            destination = (target / info.filename).resolve()
+        # Windows PowerShell (Compress-Archive) writes backslash separators, which are an ordinary character
+        # on Linux: normalize them, then check every destination before anything is written.
+        names = [info.filename.replace("\\", "/") for info in infos]
+        for name in names:
+            destination = (target / name).resolve()
             if root != destination and root not in destination.parents:
                 raise BadSession("The archive contains an unsafe path.")
-        archive.extractall(target)
+        for info, name in zip(infos, names):
+            destination = target / name
+            if name.endswith("/"):
+                destination.mkdir(parents=True, exist_ok=True)
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(info) as source, destination.open("wb") as sink:
+                shutil.copyfileobj(source, sink)
 
 
 def find_session_folder(root: Path) -> Path:

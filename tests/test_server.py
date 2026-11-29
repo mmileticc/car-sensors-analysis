@@ -27,6 +27,15 @@ def zip_folder(folder: Path, nested: bool) -> bytes:
     return buffer.getvalue()
 
 
+def zip_folder_windows_style(folder: Path) -> bytes:
+    """What PowerShell 5.1 Compress-Archive produces: backslash separators in the entry names."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in folder.iterdir():
+            archive.write(path, f"{folder.name}\\{path.name}")
+    return buffer.getvalue()
+
+
 def make_zip(entries: dict[str, str]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -58,6 +67,16 @@ def test_zip_of_a_session_gives_a_self_contained_html_report(session_folder, nes
     assert "data:image/png;base64," in response.text          # figures are embedded
     assert "<table>" in response.text                         # markdown tables are rendered
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_zip_made_by_windows_powershell_with_backslashes_works(session_folder):
+    response = post(zip_folder_windows_style(session_folder))
+    assert response.status_code == 200
+    assert "Analiza sesije" in response.text
+
+
+def test_backslash_path_traversal_is_rejected():
+    assert post(make_zip({"..\\evil.txt": "x"})).status_code == 422
 
 
 def test_token_is_checked_before_anything_else(session_folder):
